@@ -131,6 +131,19 @@ function gradeOptions(selected){
   return GRADES.map(g => `<option ${g===selected?"selected":""}>${g}</option>`).join("");
 }
 
+/* ---- copy protection (deterrent only — see notes at top of file) ---- */
+document.addEventListener("contextmenu", (e) => {
+  const tag = e.target.tagName;
+  if (tag !== "INPUT" && tag !== "TEXTAREA") e.preventDefault();
+});
+document.addEventListener("dragstart", (e) => {
+  if (e.target.tagName === "IMG" || e.target.tagName === "VIDEO") e.preventDefault();
+});
+document.addEventListener("copy", (e) => {
+  const tag = e.target.tagName;
+  if (tag !== "INPUT" && tag !== "TEXTAREA") e.preventDefault();
+});
+
 /* ===================== 3. AUTH ===================== */
 const cards = { login: $("loginCard"), signup: $("signupCard"), google: $("googleCompleteCard"), forgot: $("forgotCard") };
 function showCard(name){ Object.values(cards).forEach(hide); show(cards[name]); }
@@ -392,16 +405,41 @@ async function renderView(view){
 }
 
 /* ===================== 6. STUDENT VIEWS ===================== */
+const TILE_ICONS = {
+  tracks: `<svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h11M4 18h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  exams: `<svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3.5" width="14" height="17" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  live: `<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>`,
+  wallet: `<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="13" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M15.5 12.5h2.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  forum: `<svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v10.5H9.5L5 19v-3.5H4V5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`
+};
 async function home(el){
   el.innerHTML = `
     ${viewHeader(`أهلًا، ${escapeHtml((currentUserData.fullName||"").split(" ")[0]||"")}`, `الصف الدراسي: ${escapeHtml(currentUserData.grade||"")}`)}
+    <div class="panel" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px">
+      <div><p class="small-note" style="margin:0 0 4px">رصيد المحفظة</p><p style="font-family:var(--font-display);font-weight:700;font-size:26px;margin:0">${currentUserData.walletBalance||0} ج.م</p></div>
+      <button class="chip-btn" data-nav="wallet">شحن الرصيد</button>
+    </div>
     <div class="card-grid">
-      <div class="tile" data-nav="tracks"><div class="tile-media">مسارات</div><div class="tile-body"><p class="tile-title">تصفّح المسارات</p><p class="tile-meta">اختر مسارك التعليمي وابدأ</p></div></div>
-      <div class="tile" data-nav="exams"><div class="tile-media">اختبارات</div><div class="tile-body"><p class="tile-title">الاختبارات الشاملة</p><p class="tile-meta">اختبر مستواك بتوقيت محدد</p></div></div>
-      <div class="tile" data-nav="live"><div class="tile-media">بث مباشر</div><div class="tile-body"><p class="tile-title">البث المباشر</p><p class="tile-meta">تابع الحصة أول بأول</p></div></div>
-      <div class="tile" data-nav="wallet"><div class="tile-media">محفظة</div><div class="tile-body"><p class="tile-title">المحفظة</p><p class="tile-meta">اشحن رصيدك واشترك في الكورسات</p></div></div>
-    </div>`;
+      <div class="tile" data-nav="tracks"><div class="tile-media">${TILE_ICONS.tracks}</div><div class="tile-body"><p class="tile-title">تصفّح المسارات</p><p class="tile-meta">اختر مسارك التعليمي وابدأ</p></div></div>
+      <div class="tile" data-nav="exams"><div class="tile-media">${TILE_ICONS.exams}</div><div class="tile-body"><p class="tile-title">الاختبارات الشاملة</p><p class="tile-meta">اختبر مستواك بتوقيت محدد</p></div></div>
+      <div class="tile" data-nav="live"><div class="tile-media">${TILE_ICONS.live}</div><div class="tile-body"><p class="tile-title">البث المباشر</p><p class="tile-meta">تابع الحصة أول بأول</p></div></div>
+      <div class="tile" data-nav="forum"><div class="tile-media">${TILE_ICONS.forum}</div><div class="tile-body"><p class="tile-title">المنتدى</p><p class="tile-meta">اسأل وناقش زملاءك</p></div></div>
+    </div>
+    <div class="panel" style="margin-top:16px"><p style="font-family:var(--font-display);font-weight:700;margin:0 0 10px">كورساتي</p><div id="myCoursesBox" class="empty-state">جارِ التحميل</div></div>`;
   el.querySelectorAll("[data-nav]").forEach(t => t.addEventListener("click", () => document.querySelector(`.side-link[data-view="${t.dataset.nav}"]`)?.click()));
+
+  try{
+    const enrSnap = await getDocs(query(collection(db,"enrollments"), where("uid","==",auth.currentUser.uid)));
+    const box = $("myCoursesBox");
+    if (enrSnap.empty){ box.textContent = "لسه مشتركتش في أي كورس، ابدأ من المسارات"; return; }
+    const courses = await Promise.all(enrSnap.docs.map(d => getDoc(doc(db,"courses",d.data().courseId))));
+    box.outerHTML = `<div class="row-list">${courses.filter(c=>c.exists()).map(c => {
+      const data = c.data();
+      return `<div class="row-item" data-course="${c.id}" style="cursor:pointer"><div class="row-main"><span class="row-title">${escapeHtml(data.title||"")}</span></div>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+    }).join("")}</div>`;
+    document.querySelectorAll("[data-course]").forEach(r => r.addEventListener("click", () => location.hash = `#/course/${r.dataset.course}`));
+  }catch(err){ /* silent */ }
 }
 
 async function tracks(el){
