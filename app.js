@@ -423,6 +423,10 @@ async function home(el){
       <div><p class="small-note" style="margin:0 0 4px">رصيد المحفظة</p><p style="font-family:var(--font-display);font-weight:700;font-size:26px;margin:0">${currentUserData.walletBalance||0} ج.م</p></div>
       <button class="chip-btn" data-nav="wallet">شحن الرصيد</button>
     </div>
+    <div class="card-grid" style="margin-bottom:16px" id="statsRow">
+      ${dashStat("كورساتي","…")}${dashStat("مهام مكتملة","…")}${dashStat("اختبارات متاحة الآن","…")}
+    </div>
+    <div id="continueBox"></div>
     <div class="card-grid">
       <div class="tile" data-nav="tracks"><div class="tile-media">${TILE_ICONS.tracks}</div><div class="tile-body"><p class="tile-title">تصفّح المسارات</p><p class="tile-meta">اختر مسارك التعليمي وابدأ</p></div></div>
       <div class="tile" data-nav="exams"><div class="tile-media">${TILE_ICONS.exams}</div><div class="tile-body"><p class="tile-title">الاختبارات الشاملة</p><p class="tile-meta">اختبر مستواك بتوقيت محدد</p></div></div>
@@ -432,18 +436,66 @@ async function home(el){
     <div class="panel" style="margin-top:16px"><p style="font-family:var(--font-display);font-weight:700;margin:0 0 10px">كورساتي</p><div id="myCoursesBox" class="empty-state">جارِ التحميل</div></div>`;
   el.querySelectorAll("[data-nav]").forEach(t => t.addEventListener("click", () => document.querySelector(`.side-link[data-view="${t.dataset.nav}"]`)?.click()));
 
+  const uid = auth.currentUser.uid;
+
+  // enrolled courses (also feeds the stat card + the "كورساتي" list)
+  let enrCount = 0;
   try{
-    const enrSnap = await getDocs(query(collection(db,"enrollments"), where("uid","==",auth.currentUser.uid)));
+    const enrSnap = await getDocs(query(collection(db,"enrollments"), where("uid","==",uid)));
+    enrCount = enrSnap.size;
     const box = $("myCoursesBox");
-    if (enrSnap.empty){ box.textContent = "لسه مشتركتش في أي كورس، ابدأ من المسارات"; return; }
-    const courses = await Promise.all(enrSnap.docs.map(d => getDoc(doc(db,"courses",d.data().courseId))));
-    box.outerHTML = `<div class="row-list">${courses.filter(c=>c.exists()).map(c => {
-      const data = c.data();
-      return `<div class="row-item" data-course="${c.id}" style="cursor:pointer"><div class="row-main"><span class="row-title">${escapeHtml(data.title||"")}</span></div>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
-    }).join("")}</div>`;
-    document.querySelectorAll("[data-course]").forEach(r => r.addEventListener("click", () => location.hash = `#/course/${r.dataset.course}`));
+    if (enrSnap.empty){ box.textContent = "لسه مشتركتش في أي كورس، ابدأ من المسارات"; }
+    else {
+      const courses = await Promise.all(enrSnap.docs.map(d => getDoc(doc(db,"courses",d.data().courseId))));
+      box.outerHTML = `<div class="row-list">${courses.filter(c=>c.exists()).map(c => {
+        const data = c.data();
+        return `<div class="row-item" data-course="${c.id}" style="cursor:pointer"><div class="row-main"><span class="row-title">${escapeHtml(data.title||"")}</span></div>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+      }).join("")}</div>`;
+      document.querySelectorAll("[data-course]").forEach(r => r.addEventListener("click", () => location.hash = `#/course/${r.dataset.course}`));
+    }
   }catch(err){ /* silent */ }
+
+  // completed tasks count
+  let completedCount = "—";
+  try{
+    const doneSnap = await getDocs(query(collection(db,"progress"), where("uid","==",uid), where("status","==","completed")));
+    completedCount = doneSnap.size;
+  }catch(err){ /* silent */ }
+
+  // exams open right now, for this student's grade
+  let openExamsCount = "—";
+  try{
+    const examsSnap = await getDocs(query(collection(db,"comprehensiveExams"), where("grade","==",currentUserData.grade)));
+    const now = new Date();
+    openExamsCount = examsSnap.docs.filter(d => {
+      const ex = d.data();
+      return new Date(ex.startTime) <= now && now <= new Date(ex.endTime);
+    }).length;
+  }catch(err){ /* silent */ }
+
+  const statsRow = $("statsRow");
+  if (statsRow) statsRow.innerHTML = dashStat("كورساتي", enrCount) + dashStat("مهام مكتملة", completedCount) + dashStat("اختبارات متاحة الآن", openExamsCount);
+
+  // continue where you left off (most recently touched in-progress task)
+  try{
+    const contSnap = await getDocs(query(collection(db,"progress"), where("uid","==",uid), where("status","==","in_progress"), orderBy("updatedAt","desc"), limit(1)));
+    if (!contSnap.empty){
+      const p = contSnap.docs[0].data();
+      const lectureSnap = await getDoc(doc(db,"lectures",p.lectureId));
+      if (lectureSnap.exists()){
+        const box = $("continueBox");
+        box.innerHTML = `<div class="panel" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div><p class="small-note" style="margin:0 0 4px">تابع من حيث توقفت</p><p style="font-family:var(--font-display);font-weight:700;margin:0">${escapeHtml(lectureSnap.data().title||"")}</p></div>
+          <button class="chip-btn" id="continueBtn">استكمال</button>
+        </div>`;
+        $("continueBtn").onclick = () => location.hash = `#/lecture/${p.lectureId}`;
+      }
+    }
+  }catch(err){ /* needs a Firestore composite index — safe to skip silently */ }
+}
+function dashStat(label, value){
+  return `<div class="panel" style="text-align:center;padding:14px"><p class="small-note" style="margin:0 0 4px">${label}</p><p style="font-family:var(--font-display);font-weight:700;font-size:20px;margin:0">${value}</p></div>`;
 }
 
 async function tracks(el){
