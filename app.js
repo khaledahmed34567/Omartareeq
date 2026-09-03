@@ -866,10 +866,27 @@ function loadYouTubeAPI(){
 }
 
 function renderPdfTask(body, task, progressRef){
+  const viewerUrl = `https://docs.google.com/viewer?embedded=true&url=${encodeURIComponent(task.pdfUrl)}`;
   body.innerHTML = `
-    <iframe class="pdf-frame" src="${task.pdfUrl}"></iframe>
-    <div class="pdf-actions"><a class="chip-btn" href="${task.pdfUrl}" download target="_blank" rel="noopener">تحميل الملف</a></div>`;
+    <iframe class="pdf-frame" src="${viewerUrl}"></iframe>
+    <div class="pdf-actions"><button class="chip-btn" id="downloadPdfBtn">تحميل الملف</button></div>`;
+  $("downloadPdfBtn").onclick = () => downloadFileDirect(task.pdfUrl, (task.title||"ملف") + ".pdf");
   markComplete(progressRef, task);
+}
+async function downloadFileDirect(url, filename){
+  try{
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("fetch failed");
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+  }catch(err){
+    // the file's host may not allow cross-origin fetch — fall back to opening it directly
+    window.open(url, "_blank", "noopener");
+  }
 }
 
 function renderTextTask(body, task, progressRef){

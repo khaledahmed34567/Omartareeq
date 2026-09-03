@@ -240,10 +240,10 @@ img, video{ -webkit-user-drag:none; user-drag:none; pointer-events:auto; }
   .sidebar{
     position:fixed; inset-inline:0; top:52px; bottom:auto; z-index:60;
     background:#fff; width:100%; max-height:0; overflow:hidden;
-    transition:max-height .3s var(--ease); box-shadow:none;
-    border-inline-start:none; border-bottom:1px solid var(--line);
+    transition:max-height .3s var(--ease), border-color .3s var(--ease); box-shadow:none;
+    border-inline-start:none; border-bottom:1px solid transparent;
   }
-  .sidebar.open{ max-height:80vh; overflow-y:auto; box-shadow:0 16px 30px rgba(0,0,0,.12); }
+  .sidebar.open{ max-height:80vh; overflow-y:auto; box-shadow:0 16px 30px rgba(0,0,0,.12); border-bottom-color:var(--line); }
   .sidebar.sidebar-hidden{ width:100%; }
   .sidebar-inner{ min-width:0; width:100%; }
   .side-nav{ width:100%; }
