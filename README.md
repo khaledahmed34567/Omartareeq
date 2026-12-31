@@ -1,10 +1,14 @@
-# Eng. Omar Tareeq
+<p align="center">
+  <img src="poster.png" alt="Eng. Omar Tareeq: منصة لتعلم الرياضيات: مسارات وكورسات ومحاضرات واختبارات." width="100%">
+</p>
 
 <div dir="rtl">
 
-منصة لتعلم الرياضيات: مسارات وكورسات ومحاضرات واختبارات.
+# Eng. Omar Tareeq
 
-**الموقع:** https://omartareeq.qd.je
+<p align="center"><a href="https://omartareeq.qd.je"><b>omartareeq.qd.je</b></a></p>
+
+منصة لتعلم الرياضيات: مسارات وكورسات ومحاضرات واختبارات.
 
 ## المميزات
 
@@ -36,6 +40,5 @@ npx serve .
 ## مشاريع مرتبطة
 
 - [tam](https://github.com/khaledahmed34567/tam): لوحة الإدارة الأحدث
-- [SiteArmor](https://github.com/khaledahmed34567/SiteArmor): لوحة إدارة أقدم
 
 </div>
